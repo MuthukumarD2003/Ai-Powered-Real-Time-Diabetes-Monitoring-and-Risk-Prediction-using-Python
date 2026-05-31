@@ -1,0 +1,1370 @@
+from flask import Flask, render_template, request, jsonify
+import json, random, re
+from datetime import datetime
+
+app = Flask(__name__)
+
+# ─────────────────────────────────────────────
+#  KNOWLEDGE BASE
+# ─────────────────────────────────────────────
+
+KNOWLEDGE = {
+    "drugs": {
+        "type1": [
+            {"name": "Insulin (Rapid-acting)", "brand": "NovoLog, Humalog", "dose": "Before meals, as prescribed", "note": "Controls blood sugar spikes after eating"},
+            {"name": "Insulin (Long-acting)", "brand": "Lantus, Basaglar", "dose": "Once daily, same time", "note": "Provides baseline insulin throughout the day"},
+            {"name": "Insulin (Intermediate)", "brand": "NPH (Humulin N)", "dose": "Twice daily", "note": "Medium-duration coverage"},
+        ],
+        "type2": [
+            {"name": "Metformin", "brand": "Glucophage", "dose": "500–2000 mg/day with meals", "note": "First-line medication, reduces liver glucose"},
+            {"name": "Glipizide", "brand": "Glucotrol", "dose": "5–20 mg/day before meals", "note": "Stimulates insulin secretion"},
+            {"name": "Sitagliptin", "brand": "Januvia", "dose": "100 mg once daily", "note": "DPP-4 inhibitor, lowers post-meal sugar"},
+            {"name": "Empagliflozin", "brand": "Jardiance", "dose": "10–25 mg/day", "note": "SGLT2 inhibitor, reduces heart risk too"},
+            {"name": "Dapagliflozin", "brand": "Farxiga", "dose": "10 mg once daily", "note": "Also protects kidneys"},
+            {"name": "Glimepiride", "brand": "Amaryl", "dose": "1–8 mg/day", "note": "Sulfonylurea, taken with breakfast"},
+            {"name": "Pioglitazone", "brand": "Actos", "dose": "15–45 mg/day", "note": "Improves insulin sensitivity"},
+            {"name": "Liraglutide", "brand": "Victoza", "dose": "0.6–1.8 mg injection daily", "note": "GLP-1 agonist, aids weight loss too"},
+        ],
+        "prediabetes": [
+            {"name": "Metformin (preventive)", "brand": "Glucophage", "dose": "500 mg twice daily", "note": "May delay progression to Type 2"},
+        ]
+    },
+    "diet": {
+        "breakfast": [
+            "Oats / Oatmeal with nuts (no sugar)", "Whole wheat bread with egg whites",
+            "Idli with sambar (2–3 idlis)", "Moong dal chilla (green gram pancake)",
+            "Vegetable poha (flattened rice)", "Greek yogurt with berries",
+            "Ragi porridge (finger millet)", "Sprouts salad with lemon"
+        ],
+        "lunch": [
+            "Brown rice + dal + vegetables", "Wheat roti (2) + sabzi + salad",
+            "Quinoa bowl with grilled chicken", "Mixed vegetable curry with millets",
+            "Fish curry with red rice", "Rajma (kidney beans) with brown rice",
+            "Jowar roti + leafy green curry", "Grilled tofu + vegetable stir fry"
+        ],
+        "dinner": [
+            "Vegetable soup + 2 rotis", "Palak (spinach) dal + 1 roti",
+            "Grilled fish + steamed vegetables", "Egg curry (2 eggs) + salad",
+            "Chicken stew + 1 roti", "Lentil soup + cucumber salad",
+            "Stuffed capsicum (no rice)", "Moong dal khichdi (small portion)"
+        ],
+        "snacks": [
+            "A handful of almonds / walnuts", "Cucumber / carrot sticks",
+            "Roasted chickpeas (chana)", "A small apple or pear",
+            "Buttermilk (chaas, no sugar)", "Boiled egg",
+            "Flaxseed crackers", "A small bowl of sprouts"
+        ],
+        "avoid": [
+            "White rice (excess)", "Maida / refined flour products", "Sugary drinks & soda",
+            "Sweets, mithai, desserts", "Fruit juices (even fresh)", "White bread",
+            "Fried foods", "Alcohol", "Processed/packaged snacks", "Full-fat dairy excess"
+        ]
+    },
+    "tips": [
+        "Check blood sugar levels daily — fasting and post-meal",
+        "Exercise at least 30 minutes a day (walking is great!)",
+        "Drink 8–10 glasses of water daily",
+        "Never skip meals — eat at regular intervals",
+        "Sleep 7–8 hours — poor sleep raises blood sugar",
+        "Manage stress — try deep breathing or meditation",
+        "Visit your doctor every 3 months for HbA1c test",
+        "Keep a blood sugar diary / log",
+        "Avoid smoking — it worsens diabetes complications",
+        "Eat small meals 5–6 times instead of 3 large ones"
+    ]
+}
+
+# ─────────────────────────────────────────────
+#  MULTILINGUAL STRINGS
+# ─────────────────────────────────────────────
+
+LANG = {
+    "en": {
+        "welcome": "Hello! I am your AI Sugar Control Assistant 🩺. I can help you with:\n• 💊 Diabetes medications & drugs\n• 🥗 Diet & meal plans\n• 📋 General sugar control tips\n\nHow can I help you today? Type your question below!",
+        "drug_title": "💊 Recommended Medications",
+        "diet_title": "🥗 Your Personalized Diet Plan",
+        "tip_title": "💡 Sugar Control Tips",
+        "avoid_title": "🚫 Foods to Avoid",
+        "disclaimer": "⚠️ Always consult your doctor before taking any medication.",
+        "not_understood": "I'm sorry, I didn't understand that. Try asking about 'medicines', 'diet plan', 'tips', or 'foods to avoid'.",
+        "greet": "Hello! How are you doing today? 😊 Ask me anything about diabetes control!",
+        "type1_q": "Are you asking about Type 1 or Type 2 diabetes? Type your answer!",
+    },
+    "ta": {
+        "welcome": "வணக்கம்! நான் உங்கள் AI சர்க்கரை கட்டுப்பாடு உதவியாளர் 🩺. நான் உங்களுக்கு:\n• 💊 நீரிழிவு மருந்துகள்\n• 🥗 உணவு திட்டம்\n• 📋 சர்க்கரை கட்டுப்பாட்டு குறிப்புகள்\n\nவிஷயங்களில் உதவ முடியும்! உங்கள் கேள்வியை கீழே தட்டச்சு செய்யுங்கள்!",
+        "drug_title": "💊 பரிந்துரைக்கப்பட்ட மருந்துகள்",
+        "diet_title": "🥗 உங்கள் தனிப்பயனாக்கப்பட்ட உணவு திட்டம்",
+        "tip_title": "💡 சர்க்கரை கட்டுப்பாட்டு குறிப்புகள்",
+        "avoid_title": "🚫 தவிர்க்க வேண்டிய உணவுகள்",
+        "disclaimer": "⚠️ எந்த மருந்தும் எடுப்பதற்கு முன் உங்கள் மருத்துவரை கலந்தாலோசிக்கவும்.",
+        "not_understood": "மன்னிக்கவும், புரியவில்லை. 'மருந்துகள்', 'உணவு திட்டம்', 'குறிப்புகள்' என்று கேளுங்கள்.",
+        "greet": "வணக்கம்! நீரிழிவு குறித்து எதுவும் கேளுங்கள்! 😊",
+        "type1_q": "நீங்கள் Type 1 அல்லது Type 2 நீரிழிவு பற்றி கேட்கிறீர்களா?",
+    },
+    "ml": {
+        "welcome": "നമസ്കാരം! ഞാൻ നിങ്ങളുടെ AI പഞ്ചസാര നിയന്ത്രണ സഹായി 🩺. ഞാൻ ഇതിൽ സഹായിക്കാം:\n• 💊 പ്രമേഹ മരുന്നുകൾ\n• 🥗 ഭക്ഷണ പദ്ധതി\n• 📋 പഞ്ചസാര നിയന്ത്രണ നുറുങ്ങുകൾ\n\nതാഴെ നിങ്ങളുടെ ചോദ്യം ടൈപ്പ് ചെയ്യൂ!",
+        "drug_title": "💊 ശുപാർശ ചെയ്യുന്ന മരുന്നുകൾ",
+        "diet_title": "🥗 നിങ്ങളുടെ ഭക്ഷണ പദ്ധതി",
+        "tip_title": "💡 പഞ്ചസാര നിയന്ത്രണ നുറുങ്ങുകൾ",
+        "avoid_title": "🚫 ഒഴിവാക്കേണ്ട ഭക്ഷണങ്ങൾ",
+        "disclaimer": "⚠️ ഏതെങ്കിലും മരുന്ന് കഴിക്കുന്നതിന് മുമ്പ് ഡോക്ടറോട് ആലോചിക്കുക.",
+        "not_understood": "ക്ഷമിക്കണം, മനസ്സിലായില്ല. 'മരുന്ന്', 'ഭക്ഷണ പദ്ധതി', 'നുറുങ്ങുകൾ' എന്ന് ചോദിക്കൂ.",
+        "greet": "നമസ്കാരം! പ്രമേഹ നിയന്ത്രണത്തെ കുറിച്ച് ഏതും ചോദിക്കൂ! 😊",
+        "type1_q": "നിങ്ങൾ Type 1 അല്ലെങ്കിൽ Type 2 പ്രമേഹത്തെ കുറിച്ച് ചോദിക്കുകയാണോ?",
+    },
+    "te": {
+        "welcome": "నమస్కారం! నేను మీ AI షుగర్ కంట్రోల్ అసిస్టెంట్ 🩺. నేను సహాయం చేయగలను:\n• 💊 మధుమేహ మందులు\n• 🥗 ఆహార ప్రణాళిక\n• 📋 చక్కెర నియంత్రణ చిట్కాలు\n\nదయచేసి మీ ప్రశ్నను టైప్ చేయండి!",
+        "drug_title": "💊 సిఫార్సు చేయబడిన మందులు",
+        "diet_title": "🥗 మీ వ్యక్తిగత ఆహార ప్రణాళిక",
+        "tip_title": "💡 చక్కెర నియంత్రణ చిట్కాలు",
+        "avoid_title": "🚫 నివారించాల్సిన ఆహారాలు",
+        "disclaimer": "⚠️ ఏదైనా మందు తీసుకోవడానికి ముందు మీ వైద్యుడిని సంప్రదించండి.",
+        "not_understood": "క్షమించండి, అర్థం కాలేదు. 'మందులు', 'ఆహార ప్రణాళిక', 'చిట్కాలు' అని అడగండి.",
+        "greet": "నమస్కారం! మధుమేహ నియంత్రణ గురించి ఏదైనా అడగండి! 😊",
+        "type1_q": "మీరు Type 1 లేదా Type 2 మధుమేహం గురించి అడుగుతున్నారా?",
+    },
+    "hi": {
+        "welcome": "नमस्ते! मैं आपका AI शुगर कंट्रोल असिस्टेंट हूं 🩺. मैं इनमें मदद कर सकता हूं:\n• 💊 मधुमेह की दवाइयाँ\n• 🥗 आहार योजना\n• 📋 शुगर नियंत्रण के सुझाव\n\nकृपया अपना प्रश्न नीचे टाइप करें!",
+        "drug_title": "💊 सुझाई गई दवाइयाँ",
+        "diet_title": "🥗 आपकी व्यक्तिगत आहार योजना",
+        "tip_title": "💡 शुगर नियंत्रण के सुझाव",
+        "avoid_title": "🚫 इन खाद्य पदार्थों से बचें",
+        "disclaimer": "⚠️ कोई भी दवा लेने से पहले अपने डॉक्टर से सलाह लें।",
+        "not_understood": "माफ़ करें, समझ नहीं आया। 'दवाइयाँ', 'आहार योजना', 'सुझाव' के बारे में पूछें।",
+        "greet": "नमस्ते! मधुमेह नियंत्रण के बारे में कुछ भी पूछें! 😊",
+        "type1_q": "क्या आप Type 1 या Type 2 मधुमेह के बारे में पूछ रहे हैं?",
+    },
+    "kn": {
+        "welcome": "ನಮಸ್ಕಾರ! ನಾನು ನಿಮ್ಮ AI ಸಕ್ಕರೆ ನಿಯಂತ್ರಣ ಸಹಾಯಕ 🩺. ನಾನು ಸಹಾಯ ಮಾಡಬಲ್ಲೆ:\n• 💊 ಮಧುಮೇಹ ಔಷಧಿಗಳು\n• 🥗 ಆಹಾರ ಯೋಜನೆ\n• 📋 ಸಕ್ಕರೆ ನಿಯಂತ್ರಣ ಸಲಹೆಗಳು\n\nದಯವಿಟ್ಟು ನಿಮ್ಮ ಪ್ರಶ್ನೆಯನ್ನು ಕೆಳಗೆ ಟೈಪ್ ಮಾಡಿ!",
+        "drug_title": "💊 ಶಿಫಾರಸು ಮಾಡಲಾದ ಔಷಧಿಗಳು",
+        "diet_title": "🥗 ನಿಮ್ಮ ವೈಯಕ್ತಿಕ ಆಹಾರ ಯೋಜನೆ",
+        "tip_title": "💡 ಸಕ್ಕರೆ ನಿಯಂತ್ರಣ ಸಲಹೆಗಳು",
+        "avoid_title": "🚫 ತ್ಯಜಿಸಬೇಕಾದ ಆಹಾರಗಳು",
+        "disclaimer": "⚠️ ಯಾವುದೇ ಔಷಧ ತೆಗೆದುಕೊಳ್ಳುವ ಮೊದಲು ನಿಮ್ಮ ವೈದ್ಯರನ್ನು ಸಂಪರ್ಕಿಸಿ.",
+        "not_understood": "ಕ್ಷಮಿಸಿ, ಅರ್ಥವಾಗಲಿಲ್ಲ. 'ಔಷಧಿ', 'ಆಹಾರ ಯೋಜನೆ', 'ಸಲಹೆಗಳು' ಎಂದು ಕೇಳಿ.",
+        "greet": "ನಮಸ್ಕಾರ! ಮಧುಮೇಹ ನಿಯಂತ್ರಣದ ಬಗ್ಗೆ ಏನಾದರೂ ಕೇಳಿ! 😊",
+        "type1_q": "ನೀವು Type 1 ಅಥವಾ Type 2 ಮಧುಮೇಹದ ಬಗ್ಗೆ ಕೇಳುತ್ತಿದ್ದೀರಾ?",
+    }
+}
+
+# ─────────────────────────────────────────────
+#  INTENT DETECTION
+# ─────────────────────────────────────────────
+
+def detect_intent(msg):
+    msg = msg.lower()
+    # Drug/medicine keywords (all languages)
+    drug_kw = ['drug','medicine','medication','tablet','pill','insulin','metformin',
+                'மருந்து','மருத்துவம்','மாத்திரை',
+                'മരുന്ന്','ഔഷധം',
+                'మందు','ఔషధం',
+                'दवा','दवाई','औषध',
+                'ಔಷಧ','ಮಾತ್ರೆ']
+    diet_kw  = ['diet','food','eat','meal','breakfast','lunch','dinner','snack','nutrition',
+                'உணவு','சாப்பிட',
+                'ഭക്ഷണം','ആഹാരം',
+                'ఆహారం','తినడం',
+                'खाना','आहार','भोजन',
+                'ಆಹಾರ','ಊಟ']
+    avoid_kw = ['avoid','not eat','stay away','restrict','bad food',
+                'தவிர்','வேண்டாம்',
+                'ഒഴിവാക്കണം',
+                'నివారించండి',
+                'परहेज','बचें',
+                'ತ್ಯಜಿಸಿ']
+    tip_kw   = ['tip','advice','suggest','control','manage','prevent',
+                'குறிப்பு','ஆலோசனை',
+                'നുറുങ്ങ്','ഉപദേശം',
+                'చిట్కా','సలహా',
+                'सुझाव','टिप्स',
+                'ಸಲಹೆ','ಟಿಪ್ಸ್']
+    greet_kw = ['hello','hi','hey','vanakkam','namaste','namaskar','namaskara',
+                'வணக்கம்','ഹലോ','నమస్కారం','नमस्ते','ನಮಸ್ಕಾರ']
+    t1_kw    = ['type 1','type1','t1','juvenile']
+    t2_kw    = ['type 2','type2','t2','adult']
+    pre_kw   = ['prediabetes','pre-diabetes','borderline','risk']
+
+    if any(k in msg for k in greet_kw): return 'greet'
+    if any(k in msg for k in avoid_kw): return 'avoid'
+    if any(k in msg for k in tip_kw):   return 'tips'
+    if any(k in msg for k in diet_kw):  return 'diet'
+    if any(k in msg for k in drug_kw):
+        if any(k in msg for k in t1_kw):  return 'drugs_t1'
+        if any(k in msg for k in t2_kw):  return 'drugs_t2'
+        if any(k in msg for k in pre_kw): return 'drugs_pre'
+        return 'drugs_ask'
+    return 'unknown'
+
+# ─────────────────────────────────────────────
+#  RESPONSE BUILDER
+# ─────────────────────────────────────────────
+
+def build_response(intent, lang):
+    L = LANG.get(lang, LANG["en"])
+    d = KNOWLEDGE
+
+    if intent == 'greet':
+        return {"type": "text", "text": L["greet"]}
+
+    if intent == 'drugs_ask':
+        return {"type": "text", "text": L["type1_q"]}
+
+    if intent == 'drugs_t1':
+        return {
+            "type": "drugs",
+            "title": L["drug_title"] + " — Type 1 Diabetes",
+            "drugs": d["drugs"]["type1"],
+            "disclaimer": L["disclaimer"]
+        }
+
+    if intent == 'drugs_t2':
+        return {
+            "type": "drugs",
+            "title": L["drug_title"] + " — Type 2 Diabetes",
+            "drugs": d["drugs"]["type2"],
+            "disclaimer": L["disclaimer"]
+        }
+
+    if intent == 'drugs_pre':
+        return {
+            "type": "drugs",
+            "title": L["drug_title"] + " — Pre-Diabetes",
+            "drugs": d["drugs"]["prediabetes"],
+            "disclaimer": L["disclaimer"]
+        }
+
+    if intent == 'diet':
+        return {
+            "type": "diet",
+            "title": L["diet_title"],
+            "plan": {
+                "🌅 Breakfast": random.sample(d["diet"]["breakfast"], 4),
+                "☀️ Lunch": random.sample(d["diet"]["lunch"], 4),
+                "🌙 Dinner": random.sample(d["diet"]["dinner"], 4),
+                "🍎 Snacks": random.sample(d["diet"]["snacks"], 3),
+            }
+        }
+
+    if intent == 'avoid':
+        return {
+            "type": "avoid",
+            "title": L["avoid_title"],
+            "items": d["diet"]["avoid"]
+        }
+
+    if intent == 'tips':
+        return {
+            "type": "tips",
+            "title": L["tip_title"],
+            "tips": random.sample(d["tips"], 6)
+        }
+
+    return {"type": "text", "text": L["not_understood"]}
+
+# ─────────────────────────────────────────────
+#  ROUTES
+# ─────────────────────────────────────────────
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+@app.route('/welcome', methods=['POST'])
+def welcome():
+    data = request.json
+    lang = data.get('lang', 'en')
+    L = LANG.get(lang, LANG["en"])
+    return jsonify({"type": "text", "text": L["welcome"]})
+
+@app.route('/chat', methods=['POST'])
+def chat():
+    data = request.json
+    msg  = data.get('message', '').strip()
+    lang = data.get('lang', 'en')
+    if not msg:
+        return jsonify({"type": "text", "text": "Please type something!"})
+    intent = detect_intent(msg)
+    response = build_response(intent, lang)
+    return jsonify(response)
+
+if __name__ == '__main__':
+    app.run(debug=True, port=5000)
+
+
+
+
+index.html
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>AI Sugar Control Chatbot 🩺</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@600;700&display=swap"
+      rel="stylesheet"
+    />
+    <link
+      rel="stylesheet"
+      href="{{ url_for('static', filename='css/style.css') }}"
+    />
+  </head>
+  <body>
+    <!-- SIDEBAR -->
+    <div class="sidebar">
+      <div class="sidebar-logo">
+        <div class="logo-icon">🩺</div>
+        <div class="logo-text">
+          <span class="logo-main">SugarCare</span>
+          <span class="logo-sub">AI Assistant</span>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-label">🌐 Language</div>
+        <div class="lang-grid">
+          <button class="lang-btn active" data-lang="en">🇬🇧 English</button>
+          <button class="lang-btn" data-lang="ta">🇮🇳 Tamil</button>
+          <button class="lang-btn" data-lang="ml">🇮🇳 Malayalam</button>
+          <button class="lang-btn" data-lang="te">🇮🇳 Telugu</button>
+          <button class="lang-btn" data-lang="hi">🇮🇳 Hindi</button>
+          <button class="lang-btn" data-lang="kn">🇮🇳 Kannada</button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-label">⚡ Quick Actions</div>
+        <div class="quick-btns">
+          <button
+            class="quick-btn"
+            data-msg="Show me Type 2 diabetes medicines"
+          >
+            💊 Type 2 Drugs
+          </button>
+          <button
+            class="quick-btn"
+            data-msg="Show me Type 1 diabetes medicines"
+          >
+            💉 Type 1 Drugs
+          </button>
+          <button class="quick-btn" data-msg="Give me a diet plan for diabetes">
+            🥗 Diet Plan
+          </button>
+          <button
+            class="quick-btn"
+            data-msg="What foods should I avoid for diabetes?"
+          >
+            🚫 Foods to Avoid
+          </button>
+          <button
+            class="quick-btn"
+            data-msg="Give me tips to control blood sugar"
+          >
+            💡 Control Tips
+          </button>
+        </div>
+      </div>
+
+      <div class="sidebar-section">
+        <div class="section-label">📊 Blood Sugar Guide</div>
+        <div class="sugar-guide">
+          <div class="guide-row normal">
+            <span>✅ Normal</span><span>70–99 mg/dL</span>
+          </div>
+          <div class="guide-row prediabetes">
+            <span>⚠️ Pre-Diabetes</span><span>100–125 mg/dL</span>
+          </div>
+          <div class="guide-row diabetes">
+            <span>🔴 Diabetes</span><span>126+ mg/dL</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="sidebar-footer">
+        <button class="clear-btn" id="clearChat">🗑️ Clear Chat</button>
+        <p class="disclaimer-mini">
+          ⚠️ For informational use only. Always consult a doctor.
+        </p>
+      </div>
+    </div>
+
+    <!-- MAIN CHAT AREA -->
+    <div class="main">
+      <div class="chat-header">
+        <div class="header-left">
+          <div class="status-dot"></div>
+          <div>
+            <div class="header-title">AI Sugar Control Assistant</div>
+            <div class="header-sub">Multilingual Diabetes Care Bot</div>
+          </div>
+        </div>
+        <div class="header-right">
+          <span class="lang-badge" id="currentLangBadge">🇬🇧 English</span>
+        </div>
+      </div>
+
+      <div class="chat-body" id="chatBody">
+        <!-- Messages injected here -->
+      </div>
+
+      <div class="chat-footer">
+        <div class="input-wrap">
+          <input
+            type="text"
+            id="userInput"
+            placeholder="Type your question here... (in any language)"
+            autocomplete="off"
+          />
+          <button id="sendBtn" onclick="sendMessage()">
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="2.5"
+            >
+              <line x1="22" y1="2" x2="11" y2="13" />
+              <polygon points="22 2 15 22 11 13 2 9 22 2" />
+            </svg>
+          </button>
+        </div>
+        <div class="footer-hint">
+          Press Enter to send • Switch language anytime
+        </div>
+      </div>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/chat.js') }}"></script>
+  </body>
+</html>
+
+
+
+css
+
+
+
+/* ── RESET & ROOT ────────────────────────────── */
+*,
+*::before,
+*::after {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+:root {
+  --green: #16a34a;
+  --green-l: #dcfce7;
+  --green-m: #bbf7d0;
+  --blue: #2563eb;
+  --blue-l: #dbeafe;
+  --red: #dc2626;
+  --red-l: #fee2e2;
+  --amber: #d97706;
+  --amber-l: #fef3c7;
+  --purple: #7c3aed;
+  --purple-l: #ede9fe;
+  --bg: #f0fdf4;
+  --sidebar-bg: #ffffff;
+  --chat-bg: #f8fafc;
+  --border: #e2e8f0;
+  --text: #1e293b;
+  --text-m: #475569;
+  --text-l: #94a3b8;
+  --shadow: 0 4px 24px rgba(0, 0, 0, 0.08);
+  --radius: 16px;
+}
+
+html,
+body {
+  height: 100%;
+  font-family: "Inter", sans-serif;
+  background: var(--bg);
+  color: var(--text);
+  overflow: hidden;
+}
+
+body {
+  display: flex;
+}
+
+/* ── SIDEBAR ─────────────────────────────────── */
+.sidebar {
+  width: 290px;
+  min-width: 290px;
+  background: var(--sidebar-bg);
+  border-right: 1px solid var(--border);
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+  padding: 24px 16px;
+  gap: 24px;
+}
+
+.sidebar-logo {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+}
+
+.logo-icon {
+  width: 46px;
+  height: 46px;
+  background: linear-gradient(135deg, #16a34a, #22c55e);
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 22px;
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.3);
+}
+
+.logo-text {
+  display: flex;
+  flex-direction: column;
+}
+.logo-main {
+  font-family: "Poppins", sans-serif;
+  font-size: 1.1rem;
+  font-weight: 700;
+  color: var(--green);
+}
+.logo-sub {
+  font-size: 0.72rem;
+  color: var(--text-l);
+  letter-spacing: 0.5px;
+}
+
+.sidebar-section {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.section-label {
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--text-l);
+  text-transform: uppercase;
+  letter-spacing: 1px;
+}
+
+/* Language buttons */
+.lang-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px;
+}
+.lang-btn {
+  padding: 8px 6px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: white;
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  color: var(--text-m);
+  text-align: center;
+}
+.lang-btn:hover {
+  border-color: var(--green);
+  color: var(--green);
+  background: var(--green-l);
+}
+.lang-btn.active {
+  border-color: var(--green);
+  background: var(--green);
+  color: white;
+}
+
+/* Quick action buttons */
+.quick-btns {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.quick-btn {
+  padding: 10px 14px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: white;
+  font-size: 0.82rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: all 0.2s;
+  text-align: left;
+  color: var(--text);
+}
+.quick-btn:hover {
+  border-color: var(--green);
+  background: var(--green-l);
+  color: var(--green);
+  transform: translateX(3px);
+}
+
+/* Sugar guide */
+.sugar-guide {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.guide-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  font-weight: 500;
+}
+.guide-row.normal {
+  background: var(--green-l);
+  color: var(--green);
+}
+.guide-row.prediabetes {
+  background: var(--amber-l);
+  color: var(--amber);
+}
+.guide-row.diabetes {
+  background: var(--red-l);
+  color: var(--red);
+}
+
+/* Sidebar footer */
+.sidebar-footer {
+  margin-top: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.clear-btn {
+  padding: 10px;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  background: white;
+  cursor: pointer;
+  font-size: 0.82rem;
+  font-weight: 500;
+  color: var(--text-m);
+  transition: all 0.2s;
+}
+.clear-btn:hover {
+  border-color: var(--red);
+  color: var(--red);
+  background: var(--red-l);
+}
+.disclaimer-mini {
+  font-size: 0.68rem;
+  color: var(--text-l);
+  text-align: center;
+  line-height: 1.4;
+}
+
+/* ── MAIN CHAT ────────────────────────────────── */
+.main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.chat-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 18px 28px;
+  background: white;
+  border-bottom: 1px solid var(--border);
+  box-shadow: 0 1px 8px rgba(0, 0, 0, 0.04);
+}
+
+.header-left {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.status-dot {
+  width: 10px;
+  height: 10px;
+  background: #22c55e;
+  border-radius: 50%;
+  box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+  animation: pulse 2s infinite;
+}
+@keyframes pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 3px rgba(34, 197, 94, 0.2);
+  }
+  50% {
+    box-shadow: 0 0 0 6px rgba(34, 197, 94, 0.1);
+  }
+}
+
+.header-title {
+  font-weight: 700;
+  font-size: 1rem;
+  color: var(--text);
+}
+.header-sub {
+  font-size: 0.75rem;
+  color: var(--text-l);
+}
+
+.lang-badge {
+  padding: 6px 14px;
+  background: var(--green-l);
+  color: var(--green);
+  border-radius: 20px;
+  font-size: 0.78rem;
+  font-weight: 600;
+}
+
+.chat-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 24px 28px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  background: var(--chat-bg);
+}
+
+/* ── MESSAGES ─────────────────────────────────── */
+.msg-wrap {
+  display: flex;
+  gap: 10px;
+  max-width: 84%;
+}
+.msg-wrap.user {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+.msg-wrap.bot {
+  align-self: flex-start;
+}
+
+.avatar {
+  width: 36px;
+  height: 36px;
+  border-radius: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  flex-shrink: 0;
+}
+.avatar.bot {
+  background: linear-gradient(135deg, #16a34a, #22c55e);
+}
+.avatar.user {
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+}
+
+.bubble {
+  padding: 14px 18px;
+  border-radius: var(--radius);
+  font-size: 0.9rem;
+  line-height: 1.65;
+  white-space: pre-wrap;
+  word-break: break-word;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
+}
+.bubble.bot {
+  background: white;
+  color: var(--text);
+  border-top-left-radius: 4px;
+}
+.bubble.user {
+  background: linear-gradient(135deg, #2563eb, #3b82f6);
+  color: white;
+  border-top-right-radius: 4px;
+}
+
+/* ── RICH CARDS ────────────────────────────────── */
+.rich-card {
+  background: white;
+  border-radius: var(--radius);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  max-width: 680px;
+  width: 100%;
+}
+
+.card-header {
+  padding: 16px 20px;
+  font-weight: 700;
+  font-size: 1rem;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-header.green {
+  background: var(--green);
+  color: white;
+}
+.card-header.blue {
+  background: var(--blue);
+  color: white;
+}
+.card-header.red {
+  background: var(--red);
+  color: white;
+}
+.card-header.amber {
+  background: var(--amber);
+  color: white;
+}
+.card-header.purple {
+  background: var(--purple);
+  color: white;
+}
+
+.card-body {
+  padding: 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+/* Drug cards */
+.drug-item {
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  padding: 14px 16px;
+  transition: border-color 0.2s;
+}
+.drug-item:hover {
+  border-color: var(--green);
+}
+
+.drug-name {
+  font-weight: 700;
+  font-size: 0.95rem;
+  color: var(--text);
+  margin-bottom: 4px;
+}
+.drug-brand {
+  font-size: 0.8rem;
+  color: var(--blue);
+  font-weight: 600;
+  margin-bottom: 6px;
+}
+.drug-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.drug-tag {
+  padding: 3px 10px;
+  border-radius: 20px;
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+.tag-dose {
+  background: var(--amber-l);
+  color: var(--amber);
+}
+.tag-note {
+  background: var(--blue-l);
+  color: var(--blue);
+}
+
+/* Diet plan */
+.meal-section {
+  border: 1.5px solid var(--border);
+  border-radius: 12px;
+  overflow: hidden;
+}
+.meal-title {
+  padding: 10px 16px;
+  background: var(--green-l);
+  font-weight: 700;
+  font-size: 0.88rem;
+  color: var(--green);
+}
+.meal-items {
+  padding: 10px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.meal-item {
+  font-size: 0.85rem;
+  color: var(--text-m);
+  padding: 3px 0;
+}
+.meal-item::before {
+  content: "• ";
+  color: var(--green);
+  font-weight: 700;
+}
+
+/* Avoid list */
+.avoid-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.avoid-item {
+  padding: 8px 12px;
+  background: var(--red-l);
+  border-radius: 10px;
+  font-size: 0.82rem;
+  color: var(--red);
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.avoid-item::before {
+  content: "✕";
+  font-weight: 700;
+}
+
+/* Tips list */
+.tips-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.tip-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 14px;
+  background: var(--purple-l);
+  border-radius: 10px;
+  font-size: 0.85rem;
+  color: var(--purple);
+  font-weight: 500;
+}
+.tip-num {
+  width: 22px;
+  height: 22px;
+  background: var(--purple);
+  color: white;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.7rem;
+  font-weight: 700;
+  flex-shrink: 0;
+}
+
+.disclaimer {
+  margin: 12px 20px;
+  padding: 10px 14px;
+  background: #fff7ed;
+  border: 1px solid #fed7aa;
+  border-radius: 10px;
+  font-size: 0.78rem;
+  color: #c2410c;
+  font-weight: 500;
+}
+
+/* ── FOOTER ───────────────────────────────────── */
+.chat-footer {
+  padding: 16px 28px 20px;
+  background: white;
+  border-top: 1px solid var(--border);
+}
+
+.input-wrap {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  background: var(--chat-bg);
+  border: 2px solid var(--border);
+  border-radius: 14px;
+  padding: 6px 6px 6px 16px;
+  transition: border-color 0.2s;
+}
+.input-wrap:focus-within {
+  border-color: var(--green);
+  box-shadow: 0 0 0 4px rgba(22, 163, 74, 0.1);
+}
+
+#userInput {
+  flex: 1;
+  border: none;
+  background: transparent;
+  outline: none;
+  font-size: 0.92rem;
+  color: var(--text);
+  font-family: "Inter", sans-serif;
+}
+#userInput::placeholder {
+  color: var(--text-l);
+}
+
+#sendBtn {
+  width: 42px;
+  height: 42px;
+  border: none;
+  border-radius: 10px;
+  background: linear-gradient(135deg, #16a34a, #22c55e);
+  color: white;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  transition: all 0.2s;
+  flex-shrink: 0;
+}
+#sendBtn:hover {
+  transform: scale(1.05);
+  box-shadow: 0 4px 12px rgba(22, 163, 74, 0.4);
+}
+#sendBtn:active {
+  transform: scale(0.95);
+}
+
+.footer-hint {
+  font-size: 0.72rem;
+  color: var(--text-l);
+  text-align: center;
+  margin-top: 8px;
+}
+
+/* ── TYPING INDICATOR ─────────────────────────── */
+.typing-dots {
+  display: flex;
+  gap: 5px;
+  padding: 8px 4px;
+}
+.typing-dots span {
+  width: 8px;
+  height: 8px;
+  background: var(--text-l);
+  border-radius: 50%;
+  animation: bounce 1.2s infinite;
+}
+.typing-dots span:nth-child(2) {
+  animation-delay: 0.2s;
+}
+.typing-dots span:nth-child(3) {
+  animation-delay: 0.4s;
+}
+@keyframes bounce {
+  0%,
+  60%,
+  100% {
+    transform: translateY(0);
+  }
+  30% {
+    transform: translateY(-8px);
+  }
+}
+
+/* ── SCROLLBAR ────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 5px;
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--border);
+  border-radius: 10px;
+}
+
+/* ── RESPONSIVE ───────────────────────────────── */
+@media (max-width: 768px) {
+  .sidebar {
+    width: 0;
+    min-width: 0;
+    padding: 0;
+    overflow: hidden;
+  }
+  .chat-body {
+    padding: 16px;
+  }
+  .chat-header,
+  .chat-footer {
+    padding: 12px 16px;
+  }
+  .avoid-grid {
+    grid-template-columns: 1fr;
+  }
+  .msg-wrap {
+    max-width: 95%;
+  }
+}
+
+
+
+js
+
+
+// ── STATE ────────────────────────────────────────
+let currentLang = "en";
+
+const langLabels = {
+  en: "🇬🇧 English",
+  ta: "🇮🇳 Tamil",
+  ml: "🇮🇳 Malayalam",
+  te: "🇮🇳 Telugu",
+  hi: "🇮🇳 Hindi",
+  kn: "🇮🇳 Kannada",
+};
+
+const langHints = {
+  en: 'Type your question here... (e.g. "Show me diabetes medicines")',
+  ta: "உங்கள் கேள்வியை இங்கே தட்டச்சு செய்யுங்கள்...",
+  ml: "നിങ്ങളുടെ ചോദ്യം ഇവിടെ ടൈപ്പ് ചെയ്യൂ...",
+  te: "మీ ప్రశ్నను ఇక్కడ టైప్ చేయండి...",
+  hi: "अपना प्रश्न यहाँ टाइप करें...",
+  kn: "ನಿಮ್ಮ ಪ್ರಶ್ನೆಯನ್ನು ಇಲ್ಲಿ ಟೈಪ್ ಮಾಡಿ...",
+};
+
+// ── DOM REFS ─────────────────────────────────────
+const chatBody = document.getElementById("chatBody");
+const userInput = document.getElementById("userInput");
+const badge = document.getElementById("currentLangBadge");
+
+// ── INIT ─────────────────────────────────────────
+document.addEventListener("DOMContentLoaded", () => {
+  fetchWelcome();
+
+  // Language buttons
+  document.querySelectorAll(".lang-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document
+        .querySelectorAll(".lang-btn")
+        .forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      currentLang = btn.dataset.lang;
+      badge.textContent = langLabels[currentLang];
+      userInput.placeholder = langHints[currentLang];
+      fetchWelcome();
+    });
+  });
+
+  // Quick action buttons
+  document.querySelectorAll(".quick-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const msg = btn.dataset.msg;
+      addMessage(msg, "user");
+      sendToServer(msg);
+    });
+  });
+
+  // Enter key
+  userInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      sendMessage();
+    }
+  });
+
+  // Clear chat
+  document.getElementById("clearChat").addEventListener("click", () => {
+    chatBody.innerHTML = "";
+    fetchWelcome();
+  });
+});
+
+// ── FETCH WELCOME ─────────────────────────────────
+async function fetchWelcome() {
+  const typing = addTyping();
+  try {
+    const res = await fetch("/welcome", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ lang: currentLang }),
+    });
+    const data = await res.json();
+    removeTyping(typing);
+    renderResponse(data);
+  } catch {
+    removeTyping(typing);
+    addMessage(
+      "⚠️ Server connection error. Please start the Flask server!",
+      "bot",
+    );
+  }
+}
+
+// ── SEND MESSAGE ──────────────────────────────────
+async function sendMessage() {
+  const msg = userInput.value.trim();
+  if (!msg) return;
+  userInput.value = "";
+  addMessage(msg, "user");
+  sendToServer(msg);
+}
+
+async function sendToServer(msg) {
+  const typing = addTyping();
+  try {
+    const res = await fetch("/chat", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ message: msg, lang: currentLang }),
+    });
+    const data = await res.json();
+    removeTyping(typing);
+    renderResponse(data);
+  } catch {
+    removeTyping(typing);
+    addMessage(
+      "⚠️ Could not reach server. Make sure Flask is running on port 5000.",
+      "bot",
+    );
+  }
+}
+
+// ── RENDER RESPONSE ───────────────────────────────
+function renderResponse(data) {
+  if (data.type === "text") {
+    addMessage(data.text, "bot");
+  } else if (data.type === "drugs") {
+    addRichCard(buildDrugsCard(data));
+  } else if (data.type === "diet") {
+    addRichCard(buildDietCard(data));
+  } else if (data.type === "avoid") {
+    addRichCard(buildAvoidCard(data));
+  } else if (data.type === "tips") {
+    addRichCard(buildTipsCard(data));
+  }
+}
+
+// ── CARD BUILDERS ─────────────────────────────────
+function buildDrugsCard(data) {
+  const drugs = data.drugs
+    .map(
+      (d) => `
+    <div class="drug-item">
+      <div class="drug-name">${d.name}</div>
+      <div class="drug-brand">Brand: ${d.brand}</div>
+      <div class="drug-meta">
+        <span class="drug-tag tag-dose">💊 Dose: ${d.dose}</span>
+        <span class="drug-tag tag-note">📝 ${d.note}</span>
+      </div>
+    </div>
+  `,
+    )
+    .join("");
+  return `
+    <div class="rich-card">
+      <div class="card-header green">💊 ${data.title}</div>
+      <div class="card-body">${drugs}</div>
+      <div class="disclaimer">${data.disclaimer}</div>
+    </div>`;
+}
+
+function buildDietCard(data) {
+  const meals = Object.entries(data.plan)
+    .map(
+      ([meal, items]) => `
+    <div class="meal-section">
+      <div class="meal-title">${meal}</div>
+      <div class="meal-items">
+        ${items.map((i) => `<div class="meal-item">${i}</div>`).join("")}
+      </div>
+    </div>
+  `,
+    )
+    .join("");
+  return `
+    <div class="rich-card">
+      <div class="card-header green">🥗 ${data.title}</div>
+      <div class="card-body">${meals}</div>
+    </div>`;
+}
+
+function buildAvoidCard(data) {
+  const items = data.items
+    .map((i) => `<div class="avoid-item">${i}</div>`)
+    .join("");
+  return `
+    <div class="rich-card">
+      <div class="card-header red">🚫 ${data.title}</div>
+      <div class="card-body">
+        <div class="avoid-grid">${items}</div>
+      </div>
+    </div>`;
+}
+
+function buildTipsCard(data) {
+  const tips = data.tips
+    .map(
+      (t, i) => `
+    <div class="tip-item">
+      <div class="tip-num">${i + 1}</div>
+      <div>${t}</div>
+    </div>
+  `,
+    )
+    .join("");
+  return `
+    <div class="rich-card">
+      <div class="card-header purple">💡 ${data.title}</div>
+      <div class="card-body">
+        <div class="tips-list">${tips}</div>
+      </div>
+    </div>`;
+}
+
+// ── DOM HELPERS ───────────────────────────────────
+function addMessage(text, who) {
+  const wrap = document.createElement("div");
+  wrap.className = `msg-wrap ${who}`;
+
+  const avatar = document.createElement("div");
+  avatar.className = `avatar ${who}`;
+  avatar.textContent = who === "bot" ? "🩺" : "👤";
+
+  const bubble = document.createElement("div");
+  bubble.className = `bubble ${who}`;
+  bubble.textContent = text;
+
+  wrap.appendChild(avatar);
+  wrap.appendChild(bubble);
+  chatBody.appendChild(wrap);
+  scrollBottom();
+}
+
+function addRichCard(html) {
+  const wrap = document.createElement("div");
+  wrap.className = "msg-wrap bot";
+
+  const avatar = document.createElement("div");
+  avatar.className = "avatar bot";
+  avatar.textContent = "🩺";
+
+  const container = document.createElement("div");
+  container.innerHTML = html;
+
+  wrap.appendChild(avatar);
+  wrap.appendChild(container);
+  chatBody.appendChild(wrap);
+  scrollBottom();
+}
+
+function addTyping() {
+  const wrap = document.createElement("div");
+  wrap.className = "msg-wrap bot typing-wrap";
+  wrap.innerHTML = `
+    <div class="avatar bot">🩺</div>
+    <div class="bubble bot"><div class="typing-dots"><span></span><span></span><span></span></div></div>`;
+  chatBody.appendChild(wrap);
+  scrollBottom();
+  return wrap;
+}
+
+function removeTyping(el) {
+  if (el && el.parentNode) el.parentNode.removeChild(el);
+}
+function scrollBottom() {
+  chatBody.scrollTop = chatBody.scrollHeight;
+}

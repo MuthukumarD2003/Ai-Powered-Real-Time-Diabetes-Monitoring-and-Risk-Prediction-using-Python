@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AI Sugar Control Chatbot 🩺</title>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=Poppins:wght@600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+
+<!-- SIDEBAR -->
+<div class="sidebar">
+  <div class="sidebar-logo">
+    <div class="logo-icon">🩺</div>
+    <div class="logo-text">
+      <span class="logo-main">SugarCare AI</span>
+      <span class="logo-sub">Diabetes Assistant</span>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="section-label">🌐 Language</div>
+    <div class="lang-grid">
+      <button class="lang-btn active" data-lang="en">🇬🇧 English</button>
+      <button class="lang-btn" data-lang="ta">🇮🇳 Tamil</button>
+      <button class="lang-btn" data-lang="ml">🇮🇳 Malayalam</button>
+      <button class="lang-btn" data-lang="te">🇮🇳 Telugu</button>
+      <button class="lang-btn" data-lang="hi">🇮🇳 Hindi</button>
+      <button class="lang-btn" data-lang="kn">🇮🇳 Kannada</button>
+    </div>
+  </div>
+
+  <!-- Quick sugar level examples -->
+  <div class="sidebar-section">
+    <div class="section-label">⚡ Quick Test (Try These)</div>
+    <div class="quick-btns">
+      <button class="quick-btn lvl-btn" data-level="60"  style="border-color:#2563eb;color:#2563eb">🔵 60 mg/dL — Low</button>
+      <button class="quick-btn lvl-btn" data-level="90"  style="border-color:#16a34a;color:#16a34a">✅ 90 mg/dL — Normal</button>
+      <button class="quick-btn lvl-btn" data-level="115" style="border-color:#d97706;color:#d97706">⚠️ 115 mg/dL — Pre-Diabetes</button>
+      <button class="quick-btn lvl-btn" data-level="160" style="border-color:#ea580c;color:#ea580c">🟠 160 mg/dL — Mild T2</button>
+      <button class="quick-btn lvl-btn" data-level="240" style="border-color:#dc2626;color:#dc2626">🔴 240 mg/dL — High T2</button>
+      <button class="quick-btn lvl-btn" data-level="320" style="border-color:#7c3aed;color:#7c3aed">🚨 320 mg/dL — Critical</button>
+    </div>
+  </div>
+
+  <div class="sidebar-section">
+    <div class="section-label">📊 Blood Sugar Reference</div>
+    <div class="sugar-guide">
+      <div class="guide-row blue-row"><span>🔵 Hypoglycemia</span><span>&lt; 70</span></div>
+      <div class="guide-row normal"><span>✅ Normal</span><span>70–99</span></div>
+      <div class="guide-row prediabetes"><span>⚠️ Pre-Diabetes</span><span>100–125</span></div>
+      <div class="guide-row mild"><span>🟠 T2 Mild</span><span>126–199</span></div>
+      <div class="guide-row diabetes"><span>🔴 T2 High</span><span>200–299</span></div>
+      <div class="guide-row critical"><span>🚨 Critical</span><span>300+</span></div>
+    </div>
+    <div class="unit-note">All values in mg/dL (fasting)</div>
+  </div>
+
+  <div class="sidebar-footer">
+    <button class="clear-btn" id="clearChat">🗑️ New Consultation</button>
+    <p class="disclaimer-mini">⚠️ For informational use only. Always consult a qualified doctor before taking medicines.</p>
+  </div>
+</div>
+
+<!-- MAIN -->
+<div class="main">
+  <div class="chat-header">
+    <div class="header-left">
+      <div class="status-dot"></div>
+      <div>
+        <div class="header-title">AI Sugar Control Assistant</div>
+        <div class="header-sub">Enter Sugar Level → Get Complete Personalized Plan</div>
+      </div>
+    </div>
+    <div class="header-right">
+      <span class="lang-badge" id="currentLangBadge">🇬🇧 English</span>
+    </div>
+  </div>
+
+  <div class="chat-body" id="chatBody"></div>
+
+  <div class="chat-footer">
+    <div class="input-wrap">
+      <span class="input-icon">🩸</span>
+      <input type="number" id="userInput" placeholder="Enter your fasting blood sugar level (mg/dL)... e.g. 140" autocomplete="off" min="1" max="999">
+      <button id="sendBtn" onclick="sendMessage()">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><line x1="22" y1="2" x2="11" y2="13"/><polygon points="22 2 15 22 11 13 2 9 22 2"/></svg>
+      </button>
+    </div>
+    <div class="footer-hint">Enter your blood sugar level (mg/dL) and press Enter to get your complete plan • Switch language anytime</div>
+  </div>
+</div>
+
+<script src="{{ url_for('static', filename='js/chat.js') }}"></script>
+</body>
+</html>

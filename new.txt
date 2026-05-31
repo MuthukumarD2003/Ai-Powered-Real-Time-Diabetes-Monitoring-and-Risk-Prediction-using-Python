@@ -1,0 +1,560 @@
+from flask import Flask, render_template, request, jsonify
+import random
+
+app = Flask(__name__)
+
+# ═══════════════════════════════════════════════════════
+#  KNOWLEDGE BASE
+# ═══════════════════════════════════════════════════════
+
+KNOWLEDGE = {
+
+    "drugs": {
+        "type1": [
+            {
+                "name": "Insulin (Rapid-acting)",
+                "brand": "NovoLog, Humalog, Apidra",
+                "dose": "Before meals, as prescribed",
+                "what_it_does": "Works within 15 minutes to control blood sugar spike after eating. Mimics the natural insulin burst your pancreas would normally release after a meal.",
+                "side_effects": "Low blood sugar (hypoglycemia), weight gain, injection site reactions",
+                "note": "Always eat within 15 minutes of injection"
+            },
+            {
+                "name": "Insulin (Long-acting)",
+                "brand": "Lantus, Basaglar, Tresiba",
+                "dose": "Once daily at same time every day",
+                "what_it_does": "Releases slowly over 24 hours to keep background blood sugar stable all day and night. Does not control meal spikes — it only manages baseline sugar levels.",
+                "side_effects": "Low blood sugar, weight gain, lipodystrophy at injection site",
+                "note": "Do not mix with other insulins unless directed by doctor"
+            },
+            {
+                "name": "Insulin (Intermediate-acting)",
+                "brand": "NPH — Humulin N, Novolin N",
+                "dose": "Twice daily — morning and evening",
+                "what_it_does": "Peaks after 4–8 hours and lasts up to 16 hours. Bridges the gap between rapid and long-acting insulin, covering blood sugar during mid-day and overnight.",
+                "side_effects": "Hypoglycemia, weight gain, injection site reactions",
+                "note": "Mix by rolling vial — never shake it"
+            },
+        ],
+        "type2": [
+            {
+                "name": "Metformin",
+                "brand": "Glucophage, Fortamet, Glumetza",
+                "dose": "500–2000 mg per day with meals",
+                "what_it_does": "The #1 first-line drug for Type 2 diabetes. Tells your liver to stop overproducing glucose AND makes your body cells more sensitive to insulin. Does NOT cause weight gain — actually may help lose weight.",
+                "side_effects": "Nausea, diarrhea, stomach upset (usually fades after 2 weeks)",
+                "note": "Take with food. Avoid alcohol. Most affordable diabetes drug."
+            },
+            {
+                "name": "Glipizide",
+                "brand": "Glucotrol, Glucotrol XL",
+                "dose": "5–20 mg per day, 30 min before meals",
+                "what_it_does": "Directly stimulates your pancreas to produce and release more insulin. Works quickly and is affordable, but only works if your pancreas still has some function remaining.",
+                "side_effects": "Low blood sugar, weight gain, sun sensitivity",
+                "note": "Do not skip meals after taking — high risk of hypoglycemia"
+            },
+            {
+                "name": "Glimepiride",
+                "brand": "Amaryl",
+                "dose": "1–8 mg once daily with first meal",
+                "what_it_does": "Sulfonylurea that stimulates insulin release from pancreas AND helps cells use insulin better. Works all day with just one dose — very convenient for patients.",
+                "side_effects": "Hypoglycemia, weight gain, dizziness",
+                "note": "Take consistently at same time every day"
+            },
+            {
+                "name": "Sitagliptin",
+                "brand": "Januvia",
+                "dose": "100 mg once daily (any time)",
+                "what_it_does": "A DPP-4 inhibitor. Blocks an enzyme that destroys GLP-1 hormone, so your body keeps more GLP-1 active. GLP-1 boosts insulin after meals and lowers glucagon (the hormone that raises sugar). Very gentle on the body.",
+                "side_effects": "Stuffy nose, sore throat, rare pancreatitis",
+                "note": "Does not cause weight gain. Well tolerated."
+            },
+            {
+                "name": "Empagliflozin",
+                "brand": "Jardiance",
+                "dose": "10–25 mg once daily in morning",
+                "what_it_does": "SGLT2 inhibitor — works through your kidneys. Normally kidneys reabsorb all glucose back into blood. This drug BLOCKS that reabsorption, so excess sugar is flushed out in your urine. Also protects the heart.",
+                "side_effects": "Urinary tract infections, genital yeast infections, dehydration",
+                "note": "Drink plenty of water. Proven to reduce heart failure hospitalizations."
+            },
+            {
+                "name": "Dapagliflozin",
+                "brand": "Farxiga",
+                "dose": "10 mg once daily in morning",
+                "what_it_does": "Same SGLT2 inhibitor class as Jardiance. Removes sugar through urine, lowering blood glucose AND blood pressure simultaneously. Clinically proven to protect kidneys in diabetic patients.",
+                "side_effects": "UTI, yeast infections, increased urination",
+                "note": "Approved for heart failure and kidney protection too."
+            },
+            {
+                "name": "Pioglitazone",
+                "brand": "Actos",
+                "dose": "15–45 mg once daily",
+                "what_it_does": "Activates special receptors (PPAR-gamma) in fat and muscle cells that make them much more sensitive to insulin. Your body uses insulin better, reducing blood sugar. Takes time to show effect.",
+                "side_effects": "Weight gain, fluid retention, bone fracture risk",
+                "note": "Takes 2–3 months for full effect. Avoid in heart failure."
+            },
+            {
+                "name": "Liraglutide",
+                "brand": "Victoza",
+                "dose": "0.6–1.8 mg subcutaneous injection daily",
+                "what_it_does": "GLP-1 receptor agonist (injectable). Mimics GLP-1 hormone — boosts insulin after meals, suppresses glucagon, slows stomach emptying (so sugar enters blood slowly), and reduces appetite. Most patients also lose significant weight.",
+                "side_effects": "Nausea, vomiting, diarrhea",
+                "note": "Inject into abdomen, thigh, or upper arm. Excellent for weight loss."
+            },
+        ],
+        "prediabetes": [
+            {
+                "name": "Metformin (Preventive)",
+                "brand": "Glucophage",
+                "dose": "500 mg twice daily with meals",
+                "what_it_does": "At preventive doses, Metformin reduces liver glucose production and improves insulin sensitivity. Clinical studies show it can delay or prevent progression from prediabetes to full Type 2 diabetes by up to 31%.",
+                "side_effects": "Mild nausea, stomach upset (usually temporary)",
+                "note": "Combined with diet and exercise, this is highly effective for prevention."
+            },
+        ]
+    },
+
+    "siddha": [
+        {
+            "name": "Nilavembu Kudineer",
+            "tamil": "நிலவேம்பு குடிநீர்",
+            "form": "Herbal decoction (kashayam)",
+            "dose": "30–60 ml twice daily on empty stomach",
+            "what_it_does": "Made from Andrographis paniculata. Powerful blood purifier and blood sugar regulator. Stimulates insulin-like activity in pancreatic cells and reduces glucose absorption in the intestines. Also strongly anti-inflammatory.",
+            "benefits": ["Lowers fasting blood sugar", "Purifies blood", "Boosts pancreas function", "Reduces inflammation"],
+            "note": "Available at Siddha dispensaries. Bitter taste — dilute with warm water."
+        },
+        {
+            "name": "Karunjeeragam (Black Cumin)",
+            "tamil": "கருஞ்சீரகம்",
+            "form": "Seeds / powder / capsules",
+            "dose": "1 tsp seeds daily or 1–2 capsules",
+            "what_it_does": "Nigella sativa seeds contain Thymoquinone — a compound that regenerates beta cells in the pancreas (the insulin-producing cells), improves insulin secretion, and lowers both fasting and post-meal blood sugar levels significantly.",
+            "benefits": ["Regenerates insulin-producing beta cells", "Lowers HbA1c", "Anti-diabetic & antioxidant", "Reduces cholesterol"],
+            "note": "Chew seeds directly or mix into warm water with a little honey."
+        },
+        {
+            "name": "Pitchakku (Bitter Gourd / Karela)",
+            "tamil": "பாவக்காய்",
+            "form": "Fresh juice / capsules / cooked vegetable",
+            "dose": "30–50 ml fresh juice every morning on empty stomach",
+            "what_it_does": "Contains three active insulin-like compounds — Charantin, Vicine, and Polypeptide-P. These increase glucose uptake by body cells, reduce liver glucose output, and improve overall glucose tolerance. Called 'plant insulin'.",
+            "benefits": ["Acts like natural plant insulin", "Lowers post-meal sugar", "Improves glucose tolerance", "Rich in vitamins C and A"],
+            "note": "Best taken fresh as morning juice. Can also be cooked as a vegetable daily."
+        },
+        {
+            "name": "Seemai Agathi (Gurmar / Sugar Destroyer)",
+            "tamil": "சீமை அகத்தி",
+            "form": "Leaf powder / capsules",
+            "dose": "2–4 g leaf powder with water before meals",
+            "what_it_does": "Literally called 'Sugar Destroyer' — its Gymnemic Acid blocks sugar receptors on your tongue AND in the intestines, reducing sugar absorption after every meal. Over time it also regenerates pancreatic beta cells.",
+            "benefits": ["Blocks sugar absorption in intestine", "Reduces sugar cravings", "Regenerates beta cells", "Lowers HbA1c over time"],
+            "note": "One of the most scientifically validated Siddha herbs for diabetes."
+        },
+        {
+            "name": "Nelli (Indian Gooseberry / Amla)",
+            "tamil": "நெல்லிக்காய்",
+            "form": "Fresh fruit / powder / juice",
+            "dose": "20 ml juice or 1 tsp powder daily in morning",
+            "what_it_does": "Extremely rich in Vitamin C and chromium. Chromium regulates carbohydrate metabolism and makes cells more responsive to insulin. Amla also reduces oxidative stress that damages blood vessels and nerves in diabetics.",
+            "benefits": ["Improves insulin sensitivity via chromium", "Powerful antioxidant", "Lowers cholesterol", "Protects blood vessels"],
+            "note": "Mix amla juice with warm water — take first thing every morning."
+        },
+        {
+            "name": "Manja Kurunthotti (Turmeric + Curry Leaves)",
+            "tamil": "மஞ்சள் + கறிவேப்பிலை",
+            "form": "Fresh leaves + turmeric powder",
+            "dose": "10 fresh curry leaves + pinch of turmeric every morning",
+            "what_it_does": "Curry leaves contain Mahanimbine alkaloids that lower blood glucose and LDL cholesterol. Turmeric's Curcumin is a powerful anti-inflammatory that improves insulin resistance and protects pancreatic beta cells from oxidative damage.",
+            "benefits": ["Lowers blood glucose", "Anti-inflammatory", "Reduces cholesterol", "Protects beta cells"],
+            "note": "Chew 10 raw curry leaves every morning on empty stomach — powerful free daily habit."
+        },
+        {
+            "name": "Kokilaksha Chooranam",
+            "tamil": "கோகிலாக்ஷ சூரணம்",
+            "form": "Herbal powder (chooranam)",
+            "dose": "3–5 g with warm water twice daily before meals",
+            "what_it_does": "Classical Siddha formulation acting on liver and pancreas. Reduces liver glucose production, stimulates natural insulin release, and strengthens overall metabolic and digestive function.",
+            "benefits": ["Controls fasting blood sugar", "Liver detoxification", "Improves digestion", "Balances blood sugar"],
+            "note": "Take under Siddha physician guidance for best results."
+        },
+        {
+            "name": "Thamarai Vithai (Lotus Seed)",
+            "tamil": "தாமரை விதை",
+            "form": "Powder / decoction",
+            "dose": "5 g powder with warm milk or water, once daily",
+            "what_it_does": "In Siddha medicine, lotus seeds strengthen the pancreas and kidneys — both heavily damaged by long-term diabetes. Rich in magnesium, which improves insulin sensitivity at the cellular level and reduces blood pressure.",
+            "benefits": ["Strengthens pancreas", "Kidney protection", "Improves insulin sensitivity", "Reduces blood pressure"],
+            "note": "Often combined with other Siddha formulations for synergistic effect."
+        },
+    ],
+
+    "diet": {
+        "early_morning": [
+            "Warm water with lemon juice + 10 fresh curry leaves (chew raw)",
+            "1 tsp Amla (gooseberry) juice + warm water",
+            "1 glass fenugreek (methi) seed water — soak seeds overnight",
+            "Warm water with 1/4 tsp cinnamon powder + pinch of turmeric",
+            "30 ml Karela (bitter gourd) fresh juice on empty stomach",
+        ],
+        "breakfast": [
+            "Ragi (finger millet) porridge with nuts — no sugar added",
+            "2–3 Idli with sambar + 1 boiled egg white",
+            "Oats upma with carrots, beans, and onion",
+            "Moong dal chilla (3 pieces) with green chutney",
+            "Vegetable poha with peanuts and curry leaves",
+            "Whole wheat bread (2 slices) + scrambled egg whites",
+            "Sprouts salad (moong/chickpea) with lemon and pepper",
+            "Kambu (pearl millet) porridge with buttermilk",
+        ],
+        "midmorning_snack": [
+            "1 small apple + 5 almonds (not juice!)",
+            "1 cup unsweetened green tea + 2 walnuts",
+            "Cucumber and carrot sticks with hummus",
+            "1 pear + 1 tbsp flaxseeds",
+            "1 small bowl roasted chickpeas (chana)",
+            "1 cup buttermilk with jeera/cumin (no sugar)",
+        ],
+        "lunch": [
+            "1 cup brown rice + 1 cup dal + 2 vegetables + salad",
+            "2 wheat roti + rajma curry + onion salad + curd",
+            "2 Jowar (sorghum) roti + palak dal + cucumber salad",
+            "Quinoa bowl with 100g grilled chicken + roasted vegetables",
+            "Barnyard millet rice + fish curry + rasam",
+            "2 ragi roti + mixed vegetable curry + cucumber raita",
+            "Small portion red rice + sambar + dry poriyal + buttermilk",
+            "Grilled tofu stir fry + brown rice + vegetable soup",
+        ],
+        "evening_snack": [
+            "1 cup unsweetened green tea + small handful groundnuts",
+            "Carrot and beetroot sticks with lemon",
+            "1 small bowl sprouts chaat (minimal spice)",
+            "1 boiled egg + cucumber slices",
+            "2–3 flaxseed crackers + Greek yogurt (unsweetened)",
+            "1 small banana + 5 cashews (only if sugar controlled)",
+        ],
+        "dinner": [
+            "Vegetable clear soup + 2 wheat roti + small salad",
+            "Palak (spinach) dal + 1 roti + cucumber raita",
+            "Grilled fish (100g) + steamed vegetables + lemon",
+            "Egg curry (2 eggs) + 1 roti + green salad",
+            "Moong dal khichdi (small portion) + curd",
+            "Masoor dal soup + 1 roti + tomato salad",
+            "Grilled chicken breast (100g) + stir-fried vegetables",
+            "Stuffed bitter gourd (karela) curry + 1 roti",
+        ],
+        "bedtime": [
+            "1 cup warm turmeric milk (haldi doodh) — no sugar",
+            "1 cup warm fenugreek seed tea",
+            "5 soaked almonds",
+            "1 glass warm water with pinch of cinnamon",
+        ],
+        "avoid": [
+            "White rice in excess", "Maida / refined flour (parotta, naan, white bread)",
+            "Sugary drinks (soda, cola, packaged juice)", "Sweets, gulab jamun, rasgulla, mithai",
+            "Deep fried foods (samosa, vada, bhajji, chips)", "Full cream milk in excess",
+            "Alcohol", "Processed/packaged snacks (biscuits, namkeen)",
+            "Fresh fruit juices (even natural — too concentrated sugar)", "Honey & jaggery in excess",
+            "White pasta and noodles", "Ice cream and desserts",
+        ]
+    },
+
+    "exercise": {
+        "morning_routine": [
+            {"time": "5:30 AM", "activity": "Wake up — drink 1 glass warm lemon water", "duration": "5 min"},
+            {"time": "5:40 AM", "activity": "Light stretching & yoga warm-up", "duration": "10 min"},
+            {"time": "6:00 AM", "activity": "Brisk walking (fast pace — arms swinging)", "duration": "20 min"},
+            {"time": "6:20 AM", "activity": "Jogging (moderate pace — breathe heavily but can still talk)", "duration": "15–20 min"},
+            {"time": "6:40 AM", "activity": "Cool down — slow walk + deep breathing", "duration": "10 min"},
+            {"time": "6:50 AM", "activity": "Yoga poses for diabetes (Mandukasana, Kapalbhati)", "duration": "15 min"},
+        ],
+        "yoga_poses": [
+            {"name": "Mandukasana (Frog Pose)", "benefit": "Directly compresses pancreas → stimulates insulin production", "duration": "Hold 30 sec × 3 sets"},
+            {"name": "Paschimottanasana (Forward Bend)", "benefit": "Massages abdominal organs, improves digestion & glucose metabolism", "duration": "Hold 30 sec × 3 sets"},
+            {"name": "Bhujangasana (Cobra Pose)", "benefit": "Strengthens pancreas and liver, improves blood circulation", "duration": "Hold 20 sec × 3 sets"},
+            {"name": "Dhanurasana (Bow Pose)", "benefit": "Stimulates pancreas and kidneys, burns belly fat effectively", "duration": "Hold 20 sec × 2 sets"},
+            {"name": "Kapalbhati Pranayama", "benefit": "Reduces cortisol (stress hormone) that raises blood sugar", "duration": "5 minutes continuously"},
+            {"name": "Vrikshasana (Tree Pose)", "benefit": "Improves balance & neuromuscular control damaged by diabetes", "duration": "30 sec each side × 2"},
+        ],
+        "weekly_plan": [
+            {"day": "Monday",    "morning": "30 min walk + 20 min jog",     "evening": "20 min yoga",           "note": "Light start to week"},
+            {"day": "Tuesday",   "morning": "45 min brisk walk",             "evening": "15 min stretching",     "note": "Active recovery"},
+            {"day": "Wednesday", "morning": "30 min walk + 25 min jog",     "evening": "25 min yoga",           "note": "Mid-week intensity"},
+            {"day": "Thursday",  "morning": "40 min brisk walk",             "evening": "Rest or light walk",    "note": "Moderate day"},
+            {"day": "Friday",    "morning": "30 min walk + 20 min jog",     "evening": "20 min yoga",           "note": "Pre-weekend active"},
+            {"day": "Saturday",  "morning": "45–50 min jog (push yourself)","evening": "Cycling or swimming",   "note": "Weekend peak workout"},
+            {"day": "Sunday",    "morning": "30 min leisure walk",           "evening": "Full rest + meditation","note": "Rest & recovery"},
+        ],
+        "jogging_tips": [
+            "Start slow — walk 5 min → jog 2 min → walk 3 min → repeat (do this for first 2 weeks)",
+            "CHECK blood sugar BEFORE jogging — do not jog if below 100 mg/dL (hypoglycemia risk!)",
+            "Always carry glucose tablets or 1 small banana while jogging",
+            "Wear proper sports shoes — diabetics have poor foot healing",
+            "Best time to jog: 6–7 AM (before or 1 hour after light breakfast)",
+            "After jogging, check blood sugar again and record the change in your diary",
+            "Drink 2 glasses water before jogging, sip water every 15 minutes during jog",
+            "If you feel dizzy, shaky, or sweaty during jogging — STOP immediately and eat something sweet",
+        ]
+    },
+
+    "tips": [
+        "Check blood sugar daily — fasting (before breakfast) and post-meal (2 hours after eating)",
+        "Exercise 45 minutes daily — a combination of walking + jogging is ideal",
+        "Drink 8–10 glasses of water daily — dehydration raises blood sugar levels",
+        "Never skip meals — eat at regular 3–4 hour intervals throughout the day",
+        "Sleep 7–8 hours — poor sleep increases cortisol hormone which spikes blood sugar",
+        "Manage stress daily — practice deep breathing, yoga, or 10 minutes of meditation",
+        "Visit your doctor every 3 months for HbA1c blood test — it shows 3-month average sugar",
+        "Keep a blood sugar diary — log readings, food eaten, and exercise every single day",
+        "Avoid smoking completely — it dramatically worsens all diabetes complications",
+        "Eat small meals 5–6 times instead of 3 large meals — prevents sugar spikes",
+        "Lose just 5–10% of body weight if overweight — it significantly improves sugar control",
+        "Check your feet every night for cuts or sores — diabetes slows wound healing",
+        "Get an annual eye examination — diabetes damages the retina (diabetic retinopathy)",
+        "Take all medications at the same time every day — consistency is critical",
+    ]
+}
+
+# ═══════════════════════════════════════════════════════
+#  MULTILINGUAL UI STRINGS
+# ═══════════════════════════════════════════════════════
+
+LANG = {
+    "en": {
+        "welcome": "Hello! I am your AI Sugar Control Assistant 🩺\n\nI can help you with:\n• 💊 Allopathy diabetes medicines & how they work\n• 🌿 Siddha herbal medicines for diabetes\n• 🥗 Complete daily diet plan (7 meals)\n• 🏃 Jogging & yoga exercise plan\n• 🚫 Foods to avoid\n• 💡 Sugar control tips\n\nTry asking:\n'Show Type 2 medicines' | 'Siddha medicine' | 'Diet plan' | 'Exercise plan'",
+        "drug_title": "💊 Diabetes Medications",
+        "siddha_title": "🌿 Siddha Medicines for Diabetes",
+        "diet_title": "🥗 Complete Daily Diet Plan",
+        "exercise_title": "🏃 Exercise & Jogging Plan",
+        "tip_title": "💡 Sugar Control Tips",
+        "avoid_title": "🚫 Foods to Avoid",
+        "disclaimer": "⚠️ Always consult your doctor before taking any medication. For informational purposes only.",
+        "not_understood": "I didn't quite get that. Try:\n• 'Type 2 medicines'\n• 'Siddha medicine'\n• 'Diet plan'\n• 'Exercise plan'\n• 'Foods to avoid'\n• 'Tips to control sugar'",
+        "greet": "Hello! 😊 Ask me about diabetes medicines, Siddha herbs, diet plans, or exercise routines!",
+        "type1_q": "Please mention 'type 1' or 'type 2' in your message so I can show the right medicines!",
+    },
+    "ta": {
+        "welcome": "வணக்கம்! நான் உங்கள் AI சர்க்கரை கட்டுப்பாடு உதவியாளர் 🩺\n\nநான் உதவும் விஷயங்கள்:\n• 💊 நீரிழிவு மருந்துகள்\n• 🌿 சித்த மருத்துவம்\n• 🥗 முழுமையான உணவு திட்டம்\n• 🏃 ஜாகிங் & யோகா திட்டம்\n\nகேளுங்கள்!",
+        "drug_title": "💊 நீரிழிவு மருந்துகள்",
+        "siddha_title": "🌿 நீரிழிவுக்கான சித்த மருந்துகள்",
+        "diet_title": "🥗 முழுமையான தினசரி உணவு திட்டம்",
+        "exercise_title": "🏃 உடற்பயிற்சி & ஜாகிங் திட்டம்",
+        "tip_title": "💡 சர்க்கரை கட்டுப்பாட்டு குறிப்புகள்",
+        "avoid_title": "🚫 தவிர்க்க வேண்டிய உணவுகள்",
+        "disclaimer": "⚠️ எந்த மருந்தும் எடுப்பதற்கு முன் மருத்துவரை கலந்தாலோசிக்கவும்.",
+        "not_understood": "புரியவில்லை. இதை முயற்சிக்கவும்:\n• 'சித்த மருந்துகள்'\n• 'உணவு திட்டம்'\n• 'உடற்பயிற்சி திட்டம்'",
+        "greet": "வணக்கம்! 😊 நீரிழிவு மருந்துகள், சித்த மருத்துவம், உணவு திட்டம் பற்றி கேளுங்கள்!",
+        "type1_q": "'type 1' அல்லது 'type 2' என்று குறிப்பிட்டு கேளுங்கள்!",
+    },
+    "ml": {
+        "welcome": "നമസ്കാരം! ഞാൻ നിങ്ങളുടെ AI ഷുഗർ കൺട്രോൾ അസിസ്റ്റൻ്റ് 🩺\n\nസഹായം:\n• 💊 പ്രമേഹ മരുന്നുകൾ\n• 🌿 സിദ്ധ ഔഷധങ്ങൾ\n• 🥗 ഭക്ഷണ പദ്ധതി\n• 🏃 ജോഗിംഗ് & വ്യായാമ പദ്ധതി\n\nചോദിക്കൂ!",
+        "drug_title": "💊 പ്രമേഹ മരുന്നുകൾ",
+        "siddha_title": "🌿 പ്രമേഹത്തിനുള്ള സിദ്ധ ഔഷധങ്ങൾ",
+        "diet_title": "🥗 പൂർണ്ണ ദൈനംദിന ഭക്ഷണ പദ്ധതി",
+        "exercise_title": "🏃 വ്യായാമ & ജോഗിംഗ് പദ്ധതി",
+        "tip_title": "💡 ഷുഗർ നിയന്ത്രണ നുറുങ്ങുകൾ",
+        "avoid_title": "🚫 ഒഴിവാക്കേണ്ട ഭക്ഷണങ്ങൾ",
+        "disclaimer": "⚠️ ഏതെങ്കിലും മരുന്ന് കഴിക്കുന്നതിന് മുമ്പ് ഡോക്ടറോട് ആലോചിക്കുക.",
+        "not_understood": "മനസ്സിലായില്ല. ഇത് ചോദിക്കൂ:\n• 'സിദ്ധ മരുന്ന്'\n• 'ഭക്ഷണ പദ്ധതി'\n• 'വ്യായാമ പദ്ധതി'",
+        "greet": "നമസ്കാരം! 😊 പ്രമേഹ മരുന്ന്, സിദ്ധ ഔഷധം, ഭക്ഷണ പദ്ധതി കുറിച്ച് ചോദിക്കൂ!",
+        "type1_q": "'type 1' അല്ലെങ്കിൽ 'type 2' എന്ന് ദയവായി പറയൂ!",
+    },
+    "te": {
+        "welcome": "నమస్కారం! నేను మీ AI షుగర్ కంట్రోల్ అసిస్టెంట్ 🩺\n\nసహాయం:\n• 💊 మధుమేహ మందులు\n• 🌿 సిద్ధ ఔషధాలు\n• 🥗 ఆహార ప్రణాళిక\n• 🏃 జాగింగ్ & వ్యాయామ ప్రణాళిక\n\nఅడగండి!",
+        "drug_title": "💊 మధుమేహ మందులు",
+        "siddha_title": "🌿 మధుమేహానికి సిద్ధ ఔషధాలు",
+        "diet_title": "🥗 పూర్తి రోజువారీ ఆహార ప్రణాళిక",
+        "exercise_title": "🏃 వ్యాయామ & జాగింగ్ ప్రణాళిక",
+        "tip_title": "💡 చక్కెర నియంత్రణ చిట్కాలు",
+        "avoid_title": "🚫 నివారించాల్సిన ఆహారాలు",
+        "disclaimer": "⚠️ ఏదైనా మందు తీసుకోవడానికి ముందు వైద్యుడిని సంప్రదించండి.",
+        "not_understood": "అర్థం కాలేదు. ఇలా అడగండి:\n• 'సిద్ధ మందు'\n• 'ఆహార ప్రణాళిక'\n• 'వ్యాయామ ప్రణాళిక'",
+        "greet": "నమస్కారం! 😊 మధుమేహ మందులు, సిద్ధ ఔషధాలు, ఆహార ప్రణాళిక గురించి అడగండి!",
+        "type1_q": "'type 1' లేదా 'type 2' అని చెప్పండి!",
+    },
+    "hi": {
+        "welcome": "नमस्ते! मैं आपका AI शुगर कंट्रोल असिस्टेंट हूं 🩺\n\nमैं मदद कर सकता हूं:\n• 💊 मधुमेह की दवाइयाँ\n• 🌿 सिद्ध जड़ी-बूटी दवाइयाँ\n• 🥗 पूरी दैनिक आहार योजना\n• 🏃 जॉगिंग & व्यायाम योजना\n\nपूछें!",
+        "drug_title": "💊 मधुमेह की दवाइयाँ",
+        "siddha_title": "🌿 मधुमेह के लिए सिद्ध दवाइयाँ",
+        "diet_title": "🥗 पूरी दैनिक आहार योजना",
+        "exercise_title": "🏃 व्यायाम & जॉगिंग योजना",
+        "tip_title": "💡 शुगर नियंत्रण के सुझाव",
+        "avoid_title": "🚫 इन खाद्य पदार्थों से बचें",
+        "disclaimer": "⚠️ कोई भी दवा लेने से पहले डॉक्टर से सलाह लें।",
+        "not_understood": "समझ नहीं आया। यह पूछें:\n• 'सिद्ध दवाइयाँ'\n• 'आहार योजना'\n• 'व्यायाम योजना'",
+        "greet": "नमस्ते! 😊 मधुमेह दवाइयाँ, सिद्ध दवाइयाँ, आहार या व्यायाम के बारे में पूछें!",
+        "type1_q": "'type 1' या 'type 2' जरूर लिखें!",
+    },
+    "kn": {
+        "welcome": "ನಮಸ್ಕಾರ! ನಾನು ನಿಮ್ಮ AI ಸಕ್ಕರೆ ನಿಯಂತ್ರಣ ಸಹಾಯಕ 🩺\n\nನಾನು ಸಹಾಯ ಮಾಡಬಲ್ಲೆ:\n• 💊 ಮಧುಮೇಹ ಔಷಧಿಗಳು\n• 🌿 ಸಿದ್ಧ ಔಷಧೀಯ ಸಸ್ಯಗಳು\n• 🥗 ಸಂಪೂರ್ಣ ಆಹಾರ ಯೋಜನೆ\n• 🏃 ಜಾಗಿಂಗ್ & ವ್ಯಾಯಾಮ ಯೋಜನೆ\n\nಕೇಳಿ!",
+        "drug_title": "💊 ಮಧುಮೇಹ ಔಷಧಿಗಳು",
+        "siddha_title": "🌿 ಮಧುಮೇಹಕ್ಕೆ ಸಿದ್ಧ ಔಷಧಿಗಳು",
+        "diet_title": "🥗 ಸಂಪೂರ್ಣ ದೈನಂದಿನ ಆಹಾರ ಯೋಜನೆ",
+        "exercise_title": "🏃 ವ್ಯಾಯಾಮ & ಜಾಗಿಂಗ್ ಯೋಜನೆ",
+        "tip_title": "💡 ಸಕ್ಕರೆ ನಿಯಂತ್ರಣ ಸಲಹೆಗಳು",
+        "avoid_title": "🚫 ತ್ಯಜಿಸಬೇಕಾದ ಆಹಾರಗಳು",
+        "disclaimer": "⚠️ ಯಾವುದೇ ಔಷಧ ತೆಗೆದುಕೊಳ್ಳುವ ಮೊದಲು ವೈದ್ಯರನ್ನು ಸಂಪರ್ಕಿಸಿ.",
+        "not_understood": "ಅರ್ಥವಾಗಲಿಲ್ಲ. ಈ ರೀತಿ ಕೇಳಿ:\n• 'ಸಿದ್ಧ ಔಷಧಿ'\n• 'ಆಹಾರ ಯೋಜನೆ'\n• 'ವ್ಯಾಯಾಮ ಯೋಜನೆ'",
+        "greet": "ನಮಸ್ಕಾರ! 😊 ಮಧುಮೇಹ ಔಷಧಿ, ಸಿದ್ಧ ಔಷಧಿ, ಆಹಾರ ಯೋಜನೆ ಬಗ್ಗೆ ಕೇಳಿ!",
+        "type1_q": "'type 1' ಅಥವಾ 'type 2' ಎಂದು ಹೇಳಿ!",
+    }
+}
+
+# ═══════════════════════════════════════════════════════
+#  INTENT DETECTION
+# ═══════════════════════════════════════════════════════
+
+def detect_intent(msg):
+    msg = msg.lower()
+
+    siddha_kw = ['siddha','sidha','sitta','herbal','herb','natural','ayur','nilavembu',
+                 'bitter gourd','karela','amla','gurmar','gymnema','curry leaf','turmeric','neem',
+                 'கருஞ்சீரக','சித்த','நிலவேம்பு','பாவக்காய்','நெல்லி','மஞ்சள்',
+                 'സിദ്ധ','ആയുർ','ഔഷധസസ്യം',
+                 'సిద్ధ','ఆయుర్','మూలిక',
+                 'सिद्ध','आयुर्वेद','जड़ी बूटी','जड़ी-बूटी',
+                 'ಸಿದ್ಧ','ಆಯುರ್','ಮೂಲಿಕೆ']
+
+    exercise_kw = ['exercise','jog','jogging','walk','walking','yoga','run','running','workout',
+                   'fitness','gym','physical','active','sport','cycling','swim',
+                   'உடற்பயிற்சி','ஜாகிங்','நடை','யோகா',
+                   'വ്യായാമം','ജോഗിംഗ്','നടത്തം',
+                   'వ్యాయామం','జాగింగ్','నడక',
+                   'व्यायाम','जॉगिंग','दौड़','योग',
+                   'ವ್ಯಾಯಾಮ','ಜಾಗಿಂಗ್','ನಡಿಗೆ']
+
+    drug_kw = ['drug','medicine','medication','tablet','pill','insulin','metformin','allopathy',
+               'glipizide','januvia','jardiance','amaryl','victoza','farxiga',
+               'மருந்து','மாத்திரை','மருத்துவம்',
+               'മരുന്ന്','ഔഷധം','ഗുളിക',
+               'మందు','ఔషధం','మాత్ర',
+               'दवा','दवाई','औषध','गोली',
+               'ಔಷಧ','ಮಾತ್ರೆ','ಗುಳಿಗೆ']
+
+    diet_kw  = ['diet','food','eat','meal','breakfast','lunch','dinner','snack','nutrition',
+                'plan','menu','what to eat','what eat',
+                'உணவு','சாப்பிட','திட்டம்','காலை',
+                'ഭക്ഷണം','ആഹാരം','ഡയറ്റ്',
+                'ఆహారం','తినడం','డైట్','భోజనం',
+                'खाना','आहार','भोजन','खाएं','डाइट',
+                'ಆಹಾರ','ಊಟ','ಡಯಟ್']
+
+    avoid_kw = ['avoid','not eat','stay away','restrict','bad food','forbidden','stop eating',
+                'தவிர்','வேண்டாம்','தவிர்க்க',
+                'ഒഴിവാക്കണം','കഴിക്കരുത്',
+                'నివారించండి','తినకూడదు',
+                'परहेज','बचें','नहीं खाना',
+                'ತ್ಯಜಿಸಿ','ತಿನ್ನಬಾರದು']
+
+    tip_kw   = ['tip','advice','suggest','control','manage','prevent','how to','guide',
+                'குறிப்பு','ஆலோசனை','கட்டுப்பாடு',
+                'നുറുങ്ങ്','ഉപദേശം','നിയന്ത്രണം',
+                'చిట్కా','సలహా','నియంత్రణ',
+                'सुझाव','टिप्स','नियंत्रण','कैसे',
+                'ಸಲಹೆ','ಟಿಪ್ಸ್','ನಿಯಂತ್ರಣ']
+
+    greet_kw = ['hello','hi','hey','vanakkam','namaste','namaskar','namaskara','hii','hai','good morning',
+                'வணக்கம்','ഹലോ','నమస్కారం','नमस्ते','ನಮಸ್ಕಾರ']
+
+    t1_kw  = ['type 1','type1','t1','juvenile','insulin dependent']
+    t2_kw  = ['type 2','type2','t2','adult onset','non insulin']
+    pre_kw = ['prediabetes','pre-diabetes','borderline','at risk','pre diabetes']
+
+    if any(k in msg for k in greet_kw):    return 'greet'
+    if any(k in msg for k in siddha_kw):   return 'siddha'
+    if any(k in msg for k in exercise_kw): return 'exercise'
+    if any(k in msg for k in avoid_kw):    return 'avoid'
+    if any(k in msg for k in tip_kw):      return 'tips'
+    if any(k in msg for k in diet_kw):     return 'diet'
+    if any(k in msg for k in drug_kw):
+        if any(k in msg for k in t1_kw):   return 'drugs_t1'
+        if any(k in msg for k in t2_kw):   return 'drugs_t2'
+        if any(k in msg for k in pre_kw):  return 'drugs_pre'
+        return 'drugs_ask'
+    return 'unknown'
+
+# ═══════════════════════════════════════════════════════
+#  RESPONSE BUILDER
+# ═══════════════════════════════════════════════════════
+
+def build_response(intent, lang):
+    L = LANG.get(lang, LANG["en"])
+    d = KNOWLEDGE
+
+    if intent == 'greet':
+        return {"type": "text", "text": L["greet"]}
+
+    if intent == 'drugs_ask':
+        return {"type": "text", "text": L["type1_q"]}
+
+    if intent == 'drugs_t1':
+        return {"type": "drugs", "title": L["drug_title"] + " — Type 1 Diabetes",
+                "drugs": d["drugs"]["type1"], "disclaimer": L["disclaimer"]}
+
+    if intent == 'drugs_t2':
+        return {"type": "drugs", "title": L["drug_title"] + " — Type 2 Diabetes",
+                "drugs": d["drugs"]["type2"], "disclaimer": L["disclaimer"]}
+
+    if intent == 'drugs_pre':
+        return {"type": "drugs", "title": L["drug_title"] + " — Pre-Diabetes",
+                "drugs": d["drugs"]["prediabetes"], "disclaimer": L["disclaimer"]}
+
+    if intent == 'siddha':
+        return {"type": "siddha", "title": L["siddha_title"],
+                "medicines": d["siddha"], "disclaimer": L["disclaimer"]}
+
+    if intent == 'diet':
+        return {
+            "type": "diet",
+            "title": L["diet_title"],
+            "plan": {
+                "🌅 Early Morning (5:30–6:00 AM)": random.sample(d["diet"]["early_morning"], 2),
+                "☀️ Breakfast (7:00–8:00 AM)":     random.sample(d["diet"]["breakfast"], 3),
+                "🍎 Mid-Morning Snack (10:30 AM)": random.sample(d["diet"]["midmorning_snack"], 2),
+                "🌞 Lunch (1:00–2:00 PM)":         random.sample(d["diet"]["lunch"], 3),
+                "🫖 Evening Snack (4:30–5:00 PM)": random.sample(d["diet"]["evening_snack"], 2),
+                "🌙 Dinner (7:30–8:30 PM)":        random.sample(d["diet"]["dinner"], 3),
+                "🌛 Bedtime (10:00 PM)":           random.sample(d["diet"]["bedtime"], 1),
+            }
+        }
+
+    if intent == 'exercise':
+        return {"type": "exercise", "title": L["exercise_title"], "data": d["exercise"]}
+
+    if intent == 'avoid':
+        return {"type": "avoid", "title": L["avoid_title"], "items": d["diet"]["avoid"]}
+
+    if intent == 'tips':
+        return {"type": "tips", "title": L["tip_title"], "tips": random.sample(d["tips"], 7)}
+
+    return {"type": "text", "text": L["not_understood"]}
+
+# ═══════════════════════════════════════════════════════
+#  FLASK ROUTES
+# ═══════════════════════════════════════════════════════
+
+@app.route('/')
+def index():
+    return render_template('index.html')
+
+@app.route('/welcome', methods=['POST'])
+def welcome():
+    data = request.json
+    lang = data.get('lang', 'en')
+    L = LANG.get(lang, LANG["en"])
+    return jsonify({"type": "text", "text": L["welcome"]})
+
+@app.route('/chat', methods=['POST'])
+def chat():
+    data = request.json
+    msg  = data.get('message', '').strip()
+    lang = data.get('lang', 'en')
+    if not msg:
+        return jsonify({"type": "text", "text": "Please type something!"})
+    intent   = detect_intent(msg)
+    response = build_response(intent, lang)
+    return jsonify(response)
+
+if __name__ == '__main__':
+    app.run(debug=True, port=5000)
+
